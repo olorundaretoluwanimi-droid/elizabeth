@@ -170,9 +170,9 @@ function items(t, s, list) {
 // ── picture scenes ──
 function sHero(t, s) {   // one big picture with a slow push (hi-res Commons pictures)
   const a = s.box || [180, 60, 1560, 860], k = LK(t, s), z = lerp(s.z?.[0] ?? 1, s.z?.[1] ?? 1.06, eio(k));
-  cover(IM[s.img], a[0], a[1], a[2], a[3], { z, fx: s.fx, fy: s.fy, grade: s.grade || 'm' }); flashBox(flashK(t, s), a[0], a[1], a[2], a[3]);
+  cover(IM[s.img], a[0], a[1], a[2], a[3], { z, fx: s.fx, fy: s.fy, grade: s.grade || 'm' }); if (s.darken) shade(a[0], a[1], a[2], a[3], .8 * eio(k)); flashBox(flashK(t, s), a[0], a[1], a[2], a[3]);
   x.strokeStyle = C.line; x.lineWidth = 1; x.strokeRect(a[0] + .5, a[1] + .5, a[2] - 1, a[3] - 1);
-  if (s.cap) capPill(s.cap, a[0] + 22, a[1] + a[3] - 22, seg(t, s.t0 + .3, s.t0 + .8));
+  if (s.cap) capPill(s.cap, a[0] + 22, s.capTop ? a[1] + 110 : a[1] + a[3] - 22, seg(t, s.t0 + .3, s.t0 + .8));
   srcTag(s.tag, a[0], a[1] - 16, 1, 'tg'); items(t, s, s.items);
 }
 function print_(n, X, Y, w, h, t, a0, o = {}) {   // a mounted archive print (bone border, brass corners)
@@ -356,13 +356,39 @@ function sLedger(t, s) {   // the evidence, side by side: dated rows on a paper 
     if (r.b) txt(r.b, X + Wd - 60, yy, { s: 32, f: 'Adv', c: C.ink, al: 'right', id: 'lb' + i }); x.restore(); }
   txt('SOURCES: CARSALES (12 DEC 2013) · AP (11 DEC 2013) · TOYOTA (10 FEB 2014)', X + 60, Y + Hd - 34, { s: 15, f: 'Mono', w: 600, ls: 1, c: C.ink2 });
 }
+function sTally(t, s) {   // trailer: the tally board. phases (seconds after t0): lift, towns[], stamps, wt, sub
+  const l = t - s.t0, cols = 15, rows = 5, dx = 116, dy = 150, X0 = W / 2 - dx * 7, Y0 = 210, R = rnd(37);
+  const ord = [...Array(cols * rows).keys()].map(i => [R(), i]).sort((a, b) => a[0] - b[0]).map(a => a[1]), rk = []; ord.forEach((i, r) => rk[i] = r);
+  const KEEP = 37, drift = s.drift ? lerp(-40, 40, l / (s.t1 - s.t0)) : 0;
+  let z = 1, cx = W / 2, cy = H / 2;
+  if (s.lift != null) { const k = eio(seg(l, s.lift, s.lift + 4.5)); z = lerp(1, 1.5, k); cx = lerp(W / 2, X0 + (KEEP % cols) * dx, k); cy = lerp(H / 2, Y0 + Math.floor(KEEP / cols) * dy, k); }
+  x.save(); x.translate(W / 2, H / 2); x.scale(z, z); x.translate(-cx + drift, -cy);
+  const dimB = s.towns ? .45 : 1;
+  for (let i = 0; i < cols * rows; i++) { const X = X0 + (i % cols) * dx, Y = Y0 + Math.floor(i / cols) * dy; nailAt(X, Y - 34, 6, dimB);
+    if (s.towns) continue; let a = 1, up = 0;
+    if (s.lift != null && i !== KEEP) { const k = seg(l, s.lift + rk[i] * .035, s.lift + rk[i] * .035 + .5); a = 1 - k; up = -60 * eo(k); }
+    if (a <= 0) continue; const im = tagImg(42, String((Math.floor(i / cols) + 1) * 100 + i % cols + 1)); x.save(); x.globalAlpha = a; x.drawImage(im, X - im.width / 2, Y - 34 - 42 * .74 - im.height / 2 + 42 + up); x.restore(); }
+  x.restore();
+  if (s.towns) { const names = ['ELIZABETH', 'WITTENOOM', 'FORD GEELONG', 'YALLOURN', 'WHYALLA'], y = 330, d2 = 220, x0 = W / 2 - d2 * 2;
+    const off = s.wt != null ? seg(l, s.wt - .3, s.wt + .3) : 0;
+    names.forEach((n, i) => { const X = x0 + i * d2; x.save(); x.globalAlpha = 1 - .92 * off;
+      if (hangTag(X, y, 62, String(i + 1), t, s.t0 + s.towns[i], { sw: 8 })) txt(n, X, y + 160, { s: 24, f: 'Adv', ls: 3, c: C.cream, al: 'center', a: seg(l, s.towns[i] + .2, s.towns[i] + .6) }); x.restore(); });
+    for (let i = 0; i < 6; i++) nailAt(x0 + (i - 0.5) * d2 / 2 + (i < 3 ? -d2 * 1.6 : d2 * 3.2), y + 330, 6, .5 * (1 - off));
+    if (s.stamps != null && (s.wt == null || l < s.wt)) { stamp('EVERY PHOTOGRAPH REAL', W / 2 - 330, 760, t, s.t0 + s.stamps, { s: 44, seed: 1 }); stamp('EVERY FACT SOURCED', W / 2 + 360, 760, t, s.t0 + s.stamps + 1.0, { s: 44, rot: 2, seed: 2 }); }
+    if (s.wt != null) { hangTag(W / 2, 300, 150, 'WT', t, s.t0 + s.wt, { sw: 7 }); txt('WORKS  TOWN', W / 2, 760, { s: 72, f: 'Adv', ls: 12, al: 'center', a: seg(l, s.wt + .4, s.wt + .9) });
+      stamp('EVERY SUNDAY', W / 2, 860, t, s.t0 + s.wt + 1.8, { s: 40, rot: -2 }); }
+    if (s.sub != null) { hangTag(W / 2 + 330, 470, 60, '', t, s.t0 + s.sub, { sw: 16 }); const k = seg(l, s.sub + .5, s.sub + .9);
+      x.save(); x.globalAlpha = k; x.fillStyle = '#CC0000'; x.beginPath(); x.roundRect(W / 2 + 330 - 120, 600, 240, 62, 31); x.fill(); x.restore();
+      txt('SUBSCRIBE', W / 2 + 330, 642, { s: 28, f: 'Adv', ls: 2, al: 'center', c: '#fff', a: k }); } }
+  srcTag(s.tag, 60, 58, .7); items(t, s, s.items);
+}
 function sTitle(t, s) { ground(); }   // the Works Town title clip is spliced over this at the finish
 function sEnd(t, s) {
   const l = t - s.t0; cover(IM[s.img], 0, 0, W, H, { z: lerp(1, 1.05, LK(t, s)), grade: s.grade || 'm' }); shade(0, 0, W, H, lerp(.35, .9, seg(l, 3, 5)));
   const L = FILM.credits || []; L.forEach((c, i) => txt(c, W / 2, 200 + i * 48, { s: i === 0 ? 42 : 22, f: i === 0 ? 'Adv' : 'Mono', w: 600, c: i === 0 ? C.cream : C.dim, al: 'center', a: seg(l, 3.5 + i * .15, 4.2 + i * .15), id: 'cr' + i }));
 }
 const SCN = { hero: sHero, print: sPrint, pair: sPair, wall: sWall, type: sType, card: sCard, tag: sTag, ticket: sTicket, voyage: sVoyage, plains: sPlains, houses: sHouses,
-  board: sBoard, plants: sPlants, ledger: sLedger, title: sTitle, end: sEnd };
+  board: sBoard, tally: sTally, plants: sPlants, ledger: sLedger, title: sTitle, end: sEnd };
 
 function drawScene(s, t) { ERA = s.era || 'b'; ground(); (SCN[s.type] || ground)(t, s); }
 function render(t) {
@@ -378,7 +404,7 @@ window.render = render;
 window.TEXTS = t => { REC = []; render(t); const r = REC; REC = null; return r; };
 (async () => {
   await Promise.all(['400 40px Sans', '500 40px Sans', '700 40px Sans', '400 40px Mono', '600 40px Mono', 'italic 400 40px SerifI', '700 40px Adv'].map(f => document.fonts.load(f)));
-  try { FILM = await (await fetch('film.json')).json(); } catch (e) { console.warn('no film.json'); }
+  try { FILM = await (await fetch(new URLSearchParams(location.search).get('film') || 'film.json')).json(); } catch (e) { console.warn('no film.json'); }
   SIZES = await (await fetch('assets/sizes.json')).json(); MAP = await (await fetch('assets/map.json')).json();
   SPECK = makeSpeck(); makeGrain();
   const names = new Set(); JSON.stringify(FILM, (k, v) => { if (typeof v === 'string' && /^[a-z0-9_]+$/.test(v) && v.length > 2) names.add(v); return v; });
