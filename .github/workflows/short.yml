@@ -1,0 +1,45 @@
+# The countdown Short (1080×1920, ~40 s) cut from the finished film: the "31 companies" grid, every number card (the narrator says the number),
+# and the closing line — each framed over a blurred copy of itself, with "31 → 0" on top and a pointer to the full episode below.
+# gh workflow run short.yml -f run_id=<finish run id>
+name: Countdown Short
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id: { description: 'Run id of the "Finish film" run', required: true }
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  short:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: film }
+      - uses: actions/download-artifact@v4
+        with: { name: elizabeth, path: src, run-id: '${{ inputs.run_id }}', github-token: '${{ secrets.GITHUB_TOKEN }}' }
+      - name: Cut and frame
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+          python3 - <<'PY' > segs.txt
+          import json
+          f = json.load(open('film/film.json', encoding='utf-8')); S = f['scenes']; by = {s.get('line'): s for s in S}
+          segs = [(by['h04']['t0'] + .2, by['h04']['t0'] + 4.4)]
+          segs += [(s['t0'], s['t0'] + 3.9) for s in S if s['type'] == 'count']
+          v = {x['id']: x for x in f['voice']}; segs += [(v['m07']['t'] - .3, v['m07']['t'] + v['m07']['d'] + .8)]
+          for a, b in segs: print(f'{a:.3f} {b:.3f}')
+          PY
+          cat segs.txt; i=0
+          FONT=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
+          while read a b; do i=$((i+1))
+            ffmpeg -nostdin -v error -y -ss $a -to $b -i src/elizabeth.mp4 -filter_complex \
+              "[0:v]split[a][b];[a]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=30:3,eq=brightness=-0.25[bg];[b]scale=1080:-2[fg];[bg][fg]overlay=0:(H-h)/2,drawtext=fontfile=$FONT:text='31 → 0':fontsize=120:fontcolor=0xFBF6EA:x=(w-tw)/2:y=260,drawtext=fontfile=$FONT:text='American companies making TVs':fontsize=40:fontcolor=0xAE9F86:x=(w-tw)/2:y=410,drawtext=fontfile=$FONT:text='Full episode · Mill Town':fontsize=44:fontcolor=0xE5512F:x=(w-tw)/2:y=1600[v];[0:a]afade=t=in:d=0.08,afade=t=out:st=$(awk "BEGIN{print $b-$a-0.12}"):d=0.12[au]" \
+              -map "[v]" -map "[au]" -c:v libx264 -crf 20 -pix_fmt yuv420p -r 30 -c:a aac -b:a 192k seg_$i.mp4
+            echo "file 'seg_$i.mp4'" >> list.txt
+          done < segs.txt
+          ffmpeg -v error -y -f concat -safe 0 -i list.txt -c copy elizabeth_short.mp4
+          ffprobe -v error -show_entries format=duration -of csv=p=0 elizabeth_short.mp4 | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: { name: elizabeth-short, path: elizabeth_short.mp4, retention-days: 7 }

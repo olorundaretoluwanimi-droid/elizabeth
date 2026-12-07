@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Works Town title sequence</title>
+<style>
+html,body{margin:0;background:#141311;overflow:hidden}canvas{display:block}
+@font-face{font-family:Adv;src:url(fonts/texgyreadventor-bold.otf) format('opentype');font-weight:700}
+@font-face{font-family:AdvR;src:url(fonts/texgyreadventor-regular.otf) format('opentype');font-weight:400}
+</style></head><body><canvas id="c" width="1920" height="1080"></canvas>
+<script>
+// Works Town title sequence, 8 s, goes straight after each episode's cold open (Mill Town's sister: same timing, its own mark).
+// Same every episode except two lines:   ?town=Elizabeth, South Australia&label=GENERAL MOTORS-HOLDEN'S · 1955–2028
+// 0–1 s Coal + grain, a dim tally board of numbered tags fades up · 0.85 s the brass WT tag drops on to its nail (clink ≈ 1.05 s)
+// and swings to rest · 1.4–2.0 WORKS TOWN rises in under it · 0–8 slow push-in 100 → 104 % · 3–3.5 town name and top-left label
+// 6.5–8 everything fades to black. Colours: Coal #141311, Bone #EEE7D8, the brass of the tag (#BA8F48) — nothing else.
+const W = 1920, H = 1080, cv = document.getElementById('c'), x = cv.getContext('2d');
+const COAL = '#141311', BONE = '#EEE7D8', BRASS = '#BA8F48';
+const Q = new URLSearchParams(location.search);
+const TOWN = Q.get('town') || 'Elizabeth, South Australia', LABEL = Q.get('label') || "GENERAL MOTORS-HOLDEN'S · 1955–2028";
+const clamp = v => Math.max(0, Math.min(1, v)), seg = (t, a, b) => clamp((t - a) / (b - a)), ease = k => k * k * (3 - 2 * k), eo = k => 1 - Math.pow(1 - k, 3);
+let TAG = null, BOARD = null; const GRAIN = [];
+function rnd(s) { return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
+function makeGrain() { for (let k = 0; k < 6; k++) { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), d = g.createImageData(256, 256), R = rnd(100 + k);
+  for (let i = 0; i < d.data.length; i += 4) { const n = 128 + (R() + R() + R() + R() - 2) * 70; d.data[i] = d.data[i + 1] = d.data[i + 2] = n; d.data[i + 3] = 255; } g.putImageData(d, 0, 0); GRAIN.push(g.createPattern(c, 'repeat')); } }
+function makeBoard() {   // the tally board: rows of numbered tags on nails, some hooks empty
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), R = rnd(77);
+  for (let r = 0; r < 7; r++) for (let i = 0; i < 17; i++) {
+    const X = 70 + i * 112 + (r % 2) * 20, Y = 90 + r * 150, n = (r + 1) * 100 + i + 1;
+    g.fillStyle = '#2a2721'; g.beginPath(); g.arc(X, Y - 34, 5, 0, 7); g.fill();                 // nail
+    if (R() < .16) continue;                                                                         // an empty hook: a man still below
+    const gr = g.createRadialGradient(X - 12, Y - 12, 4, X, Y, 44); gr.addColorStop(0, '#5a4527'); gr.addColorStop(1, '#3a2c18');
+    g.fillStyle = gr; g.beginPath(); g.arc(X, Y, 42, 0, 7); g.fill();
+    g.fillStyle = '#141311'; g.beginPath(); g.arc(X, Y - 31, 5, 0, 7); g.fill();
+    g.fillStyle = '#241a0e'; g.font = '700 26px Adv'; g.textAlign = 'center'; g.fillText(String(n), X, Y + 14);
+  }
+  return c;
+}
+// layout: tag (on its nail) above the wordmark, centred; town name under
+const TS = 340, WM = 96, TN = 46;
+function render(t) {
+  x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; x.fillStyle = COAL; x.fillRect(0, 0, W, H);
+  const out = 1 - ease(seg(t, 6.5, 8)), z = 1 + .04 * seg(t, 0, 8);
+  x.save(); x.translate(W / 2, H / 2); x.scale(z, z); x.translate(-W / 2, -H / 2);
+  // the board, dim, behind a soft centre pool of dark so the mark reads
+  x.globalAlpha = .55 * ease(seg(t, .1, 1.0)) * out; x.drawImage(BOARD, 0, 0);
+  x.globalAlpha = 1; const v = x.createRadialGradient(W / 2, 470, 120, W / 2, 470, 760); v.addColorStop(0, 'rgba(20,19,17,.97)'); v.addColorStop(.55, 'rgba(20,19,17,.85)'); v.addColorStop(1, 'rgba(20,19,17,.35)');
+  x.fillStyle = v; x.fillRect(0, 0, W, H);
+  // the nail, then the tag: drops 0.85–1.05 s, then a damped swing about the nail
+  const NX = W / 2, NY = 165, kn = ease(seg(t, .5, .9)) * out;
+  if (kn > 0) { x.globalAlpha = kn; x.fillStyle = '#4a453c'; x.beginPath(); x.arc(NX, NY, 11, 0, 7); x.fill(); x.fillStyle = '#6b655a'; x.beginPath(); x.arc(NX - 3, NY - 3, 4, 0, 7); x.fill(); }
+  const kd = seg(t, .85, 1.05);
+  if (kd > 0) {
+    const drop = (1 - eo(kd)) * -90, l = Math.max(0, t - 1.05), ang = l > 0 ? 9 * Math.exp(-l * 1.6) * Math.sin(l * 6.2) : 0;
+    const hy = TS * .13;                                                       // the hole sits 13 % down the tag
+    x.save(); x.globalAlpha = clamp(kd * 3) * out; x.translate(NX, NY + drop); x.rotate(ang * Math.PI / 180);
+    x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 30; x.shadowOffsetY = 10; x.imageSmoothingQuality = 'high';
+    x.drawImage(TAG, -TS / 2, -hy, TS, TS); x.restore();
+    if (kd >= 1) { x.save(); x.globalAlpha = out; x.fillStyle = '#4a453c'; x.beginPath(); x.arc(NX, NY, 9, 0, 7); x.fill(); x.restore(); }   // the nail head in front of the hole
+  }
+  // WORKS TOWN, tracked like the logo, with the empty-hook gap between the words
+  const kw = ease(seg(t, 1.4, 2.0)) * out, wy = NY + TS - TS * .13 + 150;
+  if (kw > 0) { x.globalAlpha = kw; x.fillStyle = BONE; x.font = `700 ${WM}px Adv`; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+    if ('letterSpacing' in x) x.letterSpacing = '14px'; x.fillText('WORKS  TOWN', W / 2 + 7, wy + (1 - eo(kw)) * 18); if ('letterSpacing' in x) x.letterSpacing = '0px'; }
+  const kt = ease(seg(t, 3, 3.5)) * out;
+  if (kt > 0) { x.globalAlpha = kt; x.fillStyle = BONE; x.font = `400 ${TN}px AdvR`; x.textAlign = 'center'; x.fillText(TOWN, W / 2, wy + 90);
+    x.fillStyle = BRASS; x.fillRect(W / 2 - 40, wy + 34, 80, 3); }
+  x.restore();
+  if (kt > 0) { x.globalAlpha = kt * .9; x.fillStyle = BRASS; x.font = '700 26px Adv'; x.textAlign = 'left'; x.textBaseline = 'alphabetic';
+    if ('letterSpacing' in x) x.letterSpacing = '5px'; x.fillText(LABEL, 80, 96); if ('letterSpacing' in x) x.letterSpacing = '0px'; }
+  x.globalAlpha = 1;
+  x.globalCompositeOperation = 'overlay'; x.globalAlpha = .07; x.fillStyle = GRAIN[Math.floor(t * 30) % 6]; x.fillRect(0, 0, W, H);
+  x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1 - out; x.fillStyle = '#000'; x.fillRect(0, 0, W, H); x.globalAlpha = 1;
+}
+window.render = render;
+(async () => {
+  await Promise.all(['700 96px Adv', '400 46px AdvR'].map(f => document.fonts.load(f)));
+  TAG = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = 'brand/WorksTown_tag_mark.png'; });
+  makeGrain(); BOARD = makeBoard(); window.DUR = 8; window.READY = true; render(0);
+})();
+</script></body></html>

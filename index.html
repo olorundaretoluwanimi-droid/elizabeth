@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>What Happened to Elizabeth? The £10 Town Holden Built</title>
+<style>
+@font-face{font-family:Sans;src:url(fonts/sans400.woff2) format('woff2');font-weight:400}
+@font-face{font-family:Sans;src:url(fonts/sans500.woff2) format('woff2');font-weight:500}
+@font-face{font-family:Sans;src:url(fonts/sans700.woff2) format('woff2');font-weight:700}
+@font-face{font-family:Mono;src:url(fonts/mono400.woff2) format('woff2');font-weight:400}
+@font-face{font-family:Mono;src:url(fonts/mono600.woff2) format('woff2');font-weight:600}
+@font-face{font-family:SerifI;src:url(fonts/serifi.woff2) format('woff2');font-style:italic;font-weight:400}
+@font-face{font-family:Adv;src:url(fonts/adv700.otf) format('opentype');font-weight:700}
+html,body{margin:0;background:#141311;overflow:hidden}canvas{display:block}
+</style></head><body><canvas id="c" width="1920" height="1080"></canvas>
+<script>
+// Works Town, Episode 1: "What Happened to Elizabeth? The £10 Town Holden Built". The Visual Investigation look on Works Town's brand:
+// coal ground, sepia archive layer, bone paper cards, brass for dates and numbers, IBM Plex captions (47 px), Adventor for stamps and chapter tags.
+// This channel's own motion graphics: brass tally tags hung for each chapter on a rail of nails (empty hooks = chapters still to come),
+// the £10 passage card, the voyage map, the plains map, a tally board of worker tags (1 tag = 20 workers), the seven plants, the evidence ledger.
+// Small archive prints (NAA previews) sit as mounted prints on a dark, blurred enlargement of themselves. render(t) is deterministic.
+const W = 1920, H = 1080, cv = document.getElementById('c'), x = cv.getContext('2d');
+const C = { bg: '#141311', line: '#3a352d', paper: '#EEE7D8', ink: '#2A2118', ink2: '#5d5040', brass: '#E3B653', tagb: '#BA8F48', cream: '#EEE7D8',
+            dim: '#A89E8A', faint: '#5e574c', sea: '#0f1112', land: '#26221c' };
+let FILM = { scenes: [], subs: [], dur: 10 }, MAP = null, SIZES = {}, SPECK, GRAIN = [], ERA = 'm', NOW = 0;
+const IM = {}, BLUR = {};
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), seg = (t, a, b) => clamp((t - a) / (b - a)), lerp = (a, b, k) => a + (b - a) * k;
+const eo = k => 1 - Math.pow(1 - k, 3), eio = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+const eback = k => { const c = 1.6; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
+function rnd(s) { return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function load(src) { return new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => { console.warn('missing', src); r(null); }; i.src = src; }); }
+const AT = (s, v) => v == null ? s.t0 + .4 : v < 0 ? s.t0 + (-v) * (s.vd || (s.t1 - s.t0)) : s.t0 + v;
+const LK = (t, s) => seg(t, s.t0, s.t1);
+function mk(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function makeSpeck() { const c = mk(512, 512), g = c.getContext('2d'), R = rnd(23); for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(0,0,0,${R() * .9})`; g.beginPath(); g.arc(R() * 512, R() * 512, R() * 2.2, 0, 7); g.fill(); } return c; }
+function makeGrain() { for (let k = 0; k < 6; k++) { const c = mk(256, 256), g = c.getContext('2d'), d = g.createImageData(256, 256), R = rnd(100 + k);
+  for (let i = 0; i < d.data.length; i += 4) { const n = 128 + (R() + R() + R() + R() - 2) * 70; d.data[i] = d.data[i + 1] = d.data[i + 2] = n; d.data[i + 3] = 255; } g.putImageData(d, 0, 0); GRAIN.push(g.createPattern(c, 'repeat')); } }
+
+// ── type ──
+function fontOf(o, size) {
+  const s = size || o.s || 30; if (o.it) return `italic 400 ${s}px SerifI`; if (o.f === 'Adv') return `700 ${s}px Adv`;
+  const fam = o.f === 'Mono' ? 'Mono' : 'Sans'; let w = o.w || 400; w = fam === 'Mono' ? (w >= 500 ? 600 : 400) : (w >= 650 ? 700 : w >= 450 ? 500 : 400);
+  return `${w} ${s}px ${fam}`;
+}
+let REC = null;
+function txt(s, X, Y, o = {}) {
+  x.save(); x.globalAlpha *= o.a ?? 1; x.font = fontOf(o); x.fillStyle = o.c || C.cream;
+  x.textAlign = o.al || 'left'; x.textBaseline = o.bl || 'alphabetic'; if (o.ls) x.letterSpacing = o.ls + 'px';
+  if (o.sh) { x.shadowColor = o.sh; x.shadowBlur = o.sb ?? 10; }
+  x.fillText(s, X, Y); const m = x.measureText(s).width; x.restore();
+  if (o.id && REC && (o.a ?? 1) > .5) { const x0 = o.al === 'center' ? X - m / 2 : o.al === 'right' ? X - m : X; REC.push({ id: o.id, text: s, x0, y0: Y - (o.s || 30), x1: x0 + m, y1: Y }); }
+  return m;
+}
+function measure(s, o) { x.save(); x.font = fontOf(o); if (o.ls) x.letterSpacing = o.ls + 'px'; const m = x.measureText(s).width; x.restore(); return m; }
+function hair(a, b, c, d, col = C.line, lw = 1.5) { x.strokeStyle = col; x.lineWidth = lw; x.beginPath(); x.moveTo(a, b); x.lineTo(c, d); x.stroke(); }
+function shade(X, Y, w, h, a = .85) { x.save(); x.globalAlpha *= a; x.fillStyle = C.bg; x.fillRect(X, Y, w, h); x.restore(); }
+function drop(s, X, Y, t, t0, o = {}) {   // letters drop in (ease-back), Adventor
+  o = Object.assign({ f: 'Adv' }, o); const fs = o.s || 90, al = o.al || 'left', st = o.st ?? .03, wd = measure(s, o); let cx = al === 'center' ? X - wd / 2 : al === 'right' ? X - wd : X;
+  x.save(); x.font = fontOf(o); if (o.ls) x.letterSpacing = o.ls + 'px'; x.fillStyle = o.c || C.cream; x.textBaseline = 'alphabetic';
+  if (o.sh) { x.shadowColor = o.sh; x.shadowBlur = 16; }
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i], cw = x.measureText(ch).width + (o.ls || 0), k = seg(t, t0 + i * st, t0 + i * st + .26);
+    if (k > 0) { const e = eback(k); x.save(); x.globalAlpha *= clamp(k * 3) * (o.a ?? 1); x.translate(cx + cw / 2, Y - fs * .5 * (1 - e)); x.fillText(ch, -cw / 2 + (o.ls || 0) / 2, 0); x.restore(); }
+    cx += cw;
+  }
+  x.restore(); const x0 = al === 'center' ? X - wd / 2 : al === 'right' ? X - wd : X;
+  if (o.id && REC && seg(t, t0 + s.length * st, t0 + s.length * st + .3) >= 1) REC.push({ id: o.id, text: s, x0, y0: Y - fs, x1: x0 + wd, y1: Y });
+  return wd;
+}
+function stamp(s, X, Y, t, t0, o = {}) {   // a brass stamp for dates and numbers (Adventor), lands from 1.5× in 0.14 s
+  const k = seg(t, t0, t0 + .14); if (k <= 0) return; const fs = o.s || 96, sc = lerp(1.5, 1, eo(k)), wd = measure(s, { s: fs, f: 'Adv', ls: 2 });
+  const c = mk(Math.ceil(wd + 64), Math.ceil(fs * 1.5)), g = c.getContext('2d');
+  g.font = `700 ${fs}px Adv`; g.letterSpacing = '2px'; g.fillStyle = o.c || C.brass; g.textBaseline = 'middle'; g.fillText(s, 32, c.height / 2 + fs * .06);
+  if (o.box !== false) { g.strokeStyle = o.c || C.brass; g.lineWidth = Math.max(2, fs * .05); g.strokeRect(10, 6, c.width - 20, c.height - 12); }
+  g.globalCompositeOperation = 'destination-out'; g.globalAlpha = .3; g.drawImage(SPECK, (o.seed || 0) * 37 % 200, 0, c.width, c.height, 0, 0, c.width, c.height);
+  x.save(); x.translate(X, Y); x.rotate((o.rot ?? -3) * Math.PI / 180); x.scale(sc, sc); x.globalAlpha *= k * (o.a ?? .96);
+  x.shadowColor = 'rgba(0,0,0,.85)'; x.shadowBlur = 14; x.drawImage(c, -c.width / 2, -c.height / 2); x.restore();
+  if (o.id && REC) REC.push({ id: o.id, text: s, x0: X - wd / 2, y0: Y - fs / 2, x1: X + wd / 2, y1: Y + fs / 2 });
+}
+const num = (v, d = 0) => v.toLocaleString('en-AU', { minimumFractionDigits: d, maximumFractionDigits: d });
+function paperCard(X, Y, w, h, t = 0) { x.fillStyle = C.paper; x.fillRect(X, Y, w, h); x.save(); x.globalAlpha = .1; x.globalCompositeOperation = 'multiply'; x.fillStyle = GRAIN[Math.floor(t * 30) % 6]; x.fillRect(X, Y, w, h); x.restore();
+  x.strokeStyle = '#cbbf a5'.replace(' ', ''); x.lineWidth = 1; x.strokeRect(X + .5, Y + .5, w - 1, h - 1); }
+function srcTag(s, X, Y, a = 1, id) { if (!s) return; x.save(); x.globalAlpha *= a; x.fillStyle = C.tagb; x.beginPath(); x.arc(X + 6, Y - 6, 6, 0, 7); x.fill();
+  txt(s, X + 20, Y, { s: 17, f: 'Mono', w: 600, ls: 1, c: C.cream, id, sh: 'rgba(0,0,0,.9)', sb: 6 }); x.restore(); }
+function capPill(s, X, Y, a = 1) {   // place · year caption: coal box with a small brass tag (the thumbnail caption box, in motion)
+  const lines = String(s).split('\n').map(l => l.toUpperCase()), fs = 20, wd = Math.max(...lines.map(l => measure(l, { s: fs, f: 'Adv', ls: 3 }))) + 70, ht = lines.length * 30 + 22;
+  x.save(); x.globalAlpha *= a; shade(X, Y - ht, wd, ht, .88); x.fillStyle = C.tagb; x.beginPath(); x.arc(X + 24, Y - ht / 2, 9, 0, 7); x.fill();
+  x.fillStyle = C.bg; x.beginPath(); x.arc(X + 24, Y - ht / 2 - 5, 2.2, 0, 7); x.fill();
+  lines.forEach((l, i) => txt(l, X + 48, Y - ht + 32 + i * 30, { s: fs, f: 'Adv', ls: 3, c: C.cream, id: 'cp' + i })); x.restore();
+}
+function ground() { x.fillStyle = C.bg; x.fillRect(0, 0, W, H); }
+
+// ── the brass tag ──
+const TAGC = new Map();
+function tagImg(r, text, o = {}) {   // a round brass tally tag of radius r, stamped with text; cached
+  const key = r + '|' + text + '|' + (o.dim || 0); if (TAGC.has(key)) return TAGC.get(key);
+  const S = Math.ceil(r * 2 + 8), c = mk(S, S), g = c.getContext('2d'), cx = S / 2, cy = S / 2, R = rnd(text.length * 31 + r);
+  const gr = g.createRadialGradient(cx - r * .35, cy - r * .4, r * .1, cx, cy, r * 1.05);
+  if (o.dim) { gr.addColorStop(0, '#5a4527'); gr.addColorStop(1, '#33260f'); } else { gr.addColorStop(0, '#d9ad62'); gr.addColorStop(.6, '#BA8F48'); gr.addColorStop(1, '#8a6630'); }
+  g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill();
+  g.globalAlpha = .08; for (let i = 0; i < r * 3; i++) { g.fillStyle = R() < .5 ? '#000' : '#fff'; g.beginPath(); g.arc(cx + (R() - .5) * r * 1.8, cy + (R() - .5) * r * 1.8, R() * 1.6, 0, 7); g.fill(); } g.globalAlpha = 1;
+  g.strokeStyle = o.dim ? 'rgba(0,0,0,.35)' : 'rgba(70,50,20,.55)'; g.lineWidth = Math.max(1.5, r * .035); g.beginPath(); g.arc(cx, cy, r * .85, 0, 7); g.stroke();
+  g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.arc(cx, cy - r * .74, r * .1, 0, 7); g.fill(); g.globalCompositeOperation = 'source-over';
+  if (text) { let fs = r * (text.length <= 2 ? .72 : text.length <= 4 ? .52 : .32); g.font = `700 ${fs}px Adv`; while (g.measureText(text).width > r * 1.4) { fs *= .92; g.font = `700 ${fs}px Adv`; }
+    g.fillStyle = o.dim ? '#20170b' : '#3a2b16'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, cx, cy + r * .1); }
+  TAGC.set(key, c); return c;
+}
+function nailAt(X, Y, r = 7, a = 1) { x.save(); x.globalAlpha *= a; x.fillStyle = '#4a453c'; x.beginPath(); x.arc(X, Y, r, 0, 7); x.fill(); x.fillStyle = '#6e685c'; x.beginPath(); x.arc(X - r * .3, Y - r * .3, r * .4, 0, 7); x.fill(); x.restore(); }
+function hangTag(X, Y, r, text, t, t0, o = {}) {   // a tag dropped on to the nail at (X,Y) at t0, damped swing; returns visible
+  nailAt(X, Y, Math.max(4, r * .08), o.a ?? 1);
+  const k = seg(t, t0, t0 + .2); if (k <= 0) return false; const l = Math.max(0, t - t0 - .2), ang = (o.sw ?? 9) * Math.exp(-l * 1.6) * Math.sin(l * 6.2);
+  const im = tagImg(r, text, o); x.save(); x.globalAlpha *= clamp(k * 3) * (o.a ?? 1); x.translate(X, Y + (1 - eo(k)) * -r * .5); x.rotate(ang * Math.PI / 180);
+  x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = r * .2; x.shadowOffsetY = r * .06; x.drawImage(im, -im.width / 2, -r * .74 - im.height / 2 + r); x.restore();
+  nailAt(X, Y, Math.max(3, r * .06), o.a ?? 1); return true;
+}
+
+// ── the archive layer ──
+const ERAS = { m: { f: 'saturate(.92) contrast(1.04)', g: .07, d: 0, w: 0, fl: 0 }, s: { f: 'saturate(1.05) contrast(1.06) sepia(.14)', g: .11, d: .15, w: 0, fl: .01 },
+  c: { f: 'sepia(.34) saturate(.82) contrast(1.02)', g: .15, d: .35, w: .5, fl: .02 }, b: { f: 'grayscale(1) sepia(.45) contrast(1.08) brightness(.97)', g: .18, d: .5, w: .9, fl: .03 } };
+function weave() { const e = ERAS[ERA], f = Math.floor(NOW * 24); return [Math.sin(f * 1.7) * e.w, Math.cos(f * 2.3) * e.w * .7]; }
+function dust(X, Y, w, h, amt) {
+  if (amt <= 0) return; const R = rnd(Math.floor(NOW * 24) * 7 + 1); x.save(); x.beginPath(); x.rect(X, Y, w, h); x.clip();
+  const n = Math.floor(amt * 7 * (w * h) / 1.6e6); x.fillStyle = 'rgba(10,8,6,.75)';
+  for (let i = 0; i < n; i++) { const px = X + R() * w, py = Y + R() * h, r = .6 + R() * 2.2; x.beginPath(); x.ellipse(px, py, r, r * (.4 + R()), R() * 3, 0, 7); x.fill(); }
+  x.restore();
+}
+function cover(img, X, Y, w, h, o = {}) {
+  if (!img) { x.fillStyle = '#000'; x.fillRect(X, Y, w, h); return; }
+  const e = ERAS[o.grade || ERA] || ERAS.m, [wx, wy] = o.still ? [0, 0] : weave();
+  const z = o.z || 1, s = Math.max(w / img.width, h / img.height) * z, sw = w / s, sh = h / s;
+  const sx = clamp((img.width - sw) * (o.fx ?? .5) + wx / s, 0, img.width - sw), sy = clamp((img.height - sh) * (o.fy ?? .5) + wy / s, 0, img.height - sh);
+  x.save(); x.fillStyle = '#000'; x.fillRect(X, Y, w, h); x.filter = e.f + (e.fl ? ` brightness(${1 + Math.sin(NOW * 53) * e.fl})` : '');
+  x.drawImage(img, sx, sy, sw, sh, X, Y, w, h); x.filter = 'none';
+  if (e.g) { x.globalCompositeOperation = 'overlay'; x.globalAlpha = e.g; x.fillStyle = GRAIN[Math.floor(NOW * 30) % 6]; x.fillRect(X, Y, w, h); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; }
+  const v = x.createRadialGradient(X + w / 2, Y + h / 2, Math.min(w, h) * .35, X + w / 2, Y + h / 2, Math.max(w, h) * .75);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, `rgba(0,0,0,${.18 + e.g})`); x.fillStyle = v; x.fillRect(X, Y, w, h);
+  x.restore(); dust(X, Y, w, h, e.d);
+}
+function blurOf(n) { if (BLUR[n]) return BLUR[n]; const im = IM[n]; if (!im) return null; const c = mk(96, 54), g = c.getContext('2d');
+  const s = Math.max(96 / im.width, 54 / im.height); g.filter = 'grayscale(.6) sepia(.5)'; g.drawImage(im, (96 - im.width * s) / 2, (54 - im.height * s) / 2, im.width * s, im.height * s); BLUR[n] = c; return c; }
+const flashK = (t, s) => s.noflash ? 0 : 1 - seg(t, s.t0, s.t0 + .12);
+function flashBox(f, X, Y, w, h) { if (f > 0) { x.save(); x.globalAlpha = f * .8; x.fillStyle = '#fff'; x.fillRect(X, Y, w, h); x.restore(); } }
+
+// ── camera ──
+function camAt(s, t) {
+  const K = s.cam || [[0, W / 2, H / 2, 1, 0]], l = t - s.t0; let i = 0; while (i < K.length - 1 && K[i + 1][0] <= l) i++;
+  const a = K[i], b = K[Math.min(i + 1, K.length - 1)], k = b === a ? 0 : eio(seg(l, a[0], b[0]));
+  return { x: lerp(a[1], b[1], k), y: lerp(a[2], b[2], k), z: lerp(a[3], b[3], k), r: lerp(a[4] || 0, b[4] || 0, k) };
+}
+function withCam(c, fn) { x.save(); x.translate(W / 2, H / 2); x.rotate(c.r * Math.PI / 180); x.scale(c.z, c.z); x.translate(-c.x, -c.y); fn(); x.restore(); }
+
+// ── captions ──
+function subs(t) { const s = FILM.subs.find(q => t >= q.t0 && t < q.t1); if (!s) return;
+  x.save(); x.shadowColor = 'rgba(0,0,0,1)'; x.shadowBlur = 14; txt(s.text, W / 2, 1022, { s: 47, w: 500, al: 'center' }); txt(s.text, W / 2, 1022, { s: 47, w: 500, al: 'center' }); x.restore(); }
+
+// ── overlay items ──
+function items(t, s, list) {
+  for (const it of list || []) {
+    const a0 = AT(s, it.at), k = seg(t, a0, a0 + (it.dur || .5)); if (t < a0) continue;
+    switch (it.k) {
+      case 'drop': drop(it.text, it.x, it.y, t, a0, { s: it.s || 80, al: it.al || 'left', c: it.c, sh: 'rgba(0,0,0,.9)', id: it.id || 'dr', ls: it.ls }); break;
+      case 'stamp': stamp(it.text, it.x, it.y, t, a0, { s: it.s || 90, rot: it.rot ?? -3, seed: it.seed || 1, id: it.id || 'st' }); break;
+      case 'txt': txt(it.text, it.x, it.y, { s: it.s || 40, w: it.w || 500, it: it.it, f: it.f, c: it.c || C.cream, al: it.al, a: k, ls: it.ls, sh: 'rgba(0,0,0,.9)', id: it.id || 'tx' }); break;
+      case 'count': { const v = lerp(it.from || 0, it.to, eo(seg(t, a0, a0 + (it.dur || 1.6))));
+        txt((it.pre || '') + num(v, it.d || 0) + (it.post || ''), it.x, it.y, { s: it.s || 140, f: 'Adv', c: it.c || C.brass, al: it.al || 'center', sh: 'rgba(0,0,0,.95)', sb: 18, id: it.id || 'ct' });
+        if (it.label) txt(it.label, it.x, it.y + 58, { s: 30, f: 'Adv', ls: 3, al: it.al || 'center', a: seg(t, a0 + .3, a0 + .7), sh: 'rgba(0,0,0,.95)', id: (it.id || 'ct') + 'l' }); break; }
+      case 'cap': capPill(it.text, it.x, it.y, k); break;
+      case 'tag': hangTag(it.x, it.y, it.r || 70, it.text, t, a0, {}); break;
+    }
+  }
+}
+
+// ── picture scenes ──
+function sHero(t, s) {   // one big picture with a slow push (hi-res Commons pictures)
+  const a = s.box || [180, 60, 1560, 860], k = LK(t, s), z = lerp(s.z?.[0] ?? 1, s.z?.[1] ?? 1.06, eio(k));
+  cover(IM[s.img], a[0], a[1], a[2], a[3], { z, fx: s.fx, fy: s.fy, grade: s.grade || 'm' }); flashBox(flashK(t, s), a[0], a[1], a[2], a[3]);
+  x.strokeStyle = C.line; x.lineWidth = 1; x.strokeRect(a[0] + .5, a[1] + .5, a[2] - 1, a[3] - 1);
+  if (s.cap) capPill(s.cap, a[0] + 22, a[1] + a[3] - 22, seg(t, s.t0 + .3, s.t0 + .8));
+  srcTag(s.tag, a[0], a[1] - 16, 1, 'tg'); items(t, s, s.items);
+}
+function print_(n, X, Y, w, h, t, a0, o = {}) {   // a mounted archive print (bone border, brass corners)
+  const k = seg(t, a0, a0 + .35); if (k <= 0) return; x.save(); x.globalAlpha *= k; x.translate(0, (1 - eo(k)) * 30);
+  x.shadowColor = 'rgba(0,0,0,.8)'; x.shadowBlur = 40; x.fillStyle = '#e9e1cf'; x.fillRect(X - 16, Y - 16, w + 32, h + 32); x.shadowBlur = 0;
+  cover(IM[n], X, Y, w, h, { grade: o.grade || 'b', z: o.z || 1, fx: o.fx, fy: o.fy }); flashBox(1 - seg(t, a0, a0 + .12), X, Y, w, h);
+  x.fillStyle = C.tagb; for (const [cx, cy] of [[X - 16, Y - 16], [X + w + 16, Y - 16], [X - 16, Y + h + 16], [X + w + 16, Y + h + 16]]) { x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + (cx < X ? 34 : -34), cy); x.lineTo(cx, cy + (cy < Y ? 34 : -34)); x.closePath(); x.fill(); }
+  x.restore();
+}
+function fitBox(n, maxW, maxH) { const s = SIZES[n] || [4, 3], r = s[0] / s[1]; let w = maxW, h = w / r; if (h > maxH) { h = maxH; w = h * r; } return [w, h]; }
+function sPrint(t, s) {   // a small archive photo: the dark blurred enlargement fills the frame, the print sits on it, slow push
+  const b = blurOf(s.img); if (b) { x.save(); x.filter = 'blur(6px) brightness(.42)'; x.drawImage(b, -40, -30, W + 80, H + 60); x.filter = 'none'; x.restore(); shade(0, 0, W, H, .25); }
+  const [w, h] = fitBox(s.img, s.maxW || 1300, s.maxH || 790), z = lerp(1, s.z1 ?? 1.05, eio(LK(t, s)));
+  x.save(); x.translate(W / 2 + (s.dx || 0), 470); x.scale(z, z); print_(s.img, -w / 2, -h / 2, w, h, t, s.t0, { fx: s.fx, fy: s.fy, grade: s.grade }); x.restore();
+  if (s.cap) capPill(s.cap, W / 2 + (s.dx || 0) - w / 2 * z - 10, 470 + h / 2 * z + 8 + 64, seg(t, s.t0 + .4, s.t0 + .9));
+  srcTag(s.tag, 60, 58, .9, 'tg'); items(t, s, s.items);
+}
+function sPair(t, s) {   // two prints, the second arrives later
+  const b = blurOf(s.L.img); if (b) { x.save(); x.filter = 'blur(6px) brightness(.35)'; x.drawImage(b, -40, -30, W + 80, H + 60); x.filter = 'none'; x.restore(); }
+  for (const [p, a0, cx] of [[s.L, s.t0, 500], [s.R, AT(s, s.R.at), 1420]]) {
+    const [w, h] = fitBox(p.img, p.maxW || 760, p.maxH || 680); print_(p.img, cx - w / 2 + (p.dx || 0), 470 - h / 2, w, h, t, a0, { fx: p.fx, fy: p.fy, grade: p.grade });
+    if (p.cap && t > a0 + .4) capPill(p.cap, cx - w / 2 + (p.dx || 0) - 10, 470 + h / 2 + 76, seg(t, a0 + .4, a0 + .9));
+  }
+  srcTag(s.tag, 60, 58, .9, 'tg'); items(t, s, s.items);
+}
+function sWall(t, s) {   // prints hung on nails by brass tags, one after another
+  const l = t - s.t0, cam = camAt(s, t);
+  withCam(cam, () => s.photos.forEach((p, i) => { const a0 = AT(s, p.at) - s.t0, k = seg(l, a0, a0 + .35); if (k <= 0) return;
+    const [w, h] = fitBox(p.img, p.w, p.h);
+    x.save(); x.translate(p.x, p.y + (1 - eo(k)) * 40); x.rotate((p.r || 0) * Math.PI / 180); x.globalAlpha = k;
+    x.shadowColor = 'rgba(0,0,0,.75)'; x.shadowBlur = 24; x.fillStyle = '#e9e1cf'; x.fillRect(-w / 2 - 14, -h / 2 - 14, w + 28, h + 64); x.shadowBlur = 0;
+    cover(IM[p.img], -w / 2, -h / 2, w, h, { grade: p.grade || 'b', still: 1, fx: p.fx, fy: p.fy });
+    const f = 1 - seg(l, a0, a0 + .12); if (f > 0) { x.globalAlpha = f * .8; x.fillStyle = '#fff'; x.fillRect(-w / 2, -h / 2, w, h); x.globalAlpha = k; }
+    if (p.cap) txt(p.cap, -w / 2, h / 2 + 38, { s: 18, f: 'Adv', ls: 2, c: C.ink2 });
+    x.restore(); hangTag(p.x, p.y - h / 2 - 40, 22, '', t, s.t0 + a0, { sw: 5 }); }));
+  srcTag(s.tag, 60, 58, .85); items(t, s, s.items);
+}
+function sType(t, s) {   // big Adventor type on the ground with an optional dim picture behind
+  if (s.img) { cover(IM[s.img], 0, 0, W, H, { z: lerp(1.08, 1.16, LK(t, s)), fx: s.fx, fy: s.fy, grade: s.grade || 'b' }); shade(0, 0, W, H, s.dim ?? .8); }
+  const n = s.lines.length, y0 = 540 - (n - 1) * 70, b0 = AT(s, s.at ?? .1);
+  s.lines.forEach((ln, i) => drop(ln, W / 2, y0 + i * 140, t, b0 + i * (s.step ?? .5), { s: s.s || 100, al: 'center', ls: 4, id: 'ty' + i, c: i === s.hl ? C.brass : C.cream }));
+  srcTag(s.tag, 60, 58, .8); items(t, s, s.items);
+}
+function quoteCard(c, X, Y, w, k, t) {
+  const lines = c.q, fs = c.fs || 50, lh = fs * 1.32, h = 120 + lines.length * lh + (c.who ? 140 : 60);
+  x.save(); x.globalAlpha *= clamp(k * 1.5); x.translate(0, (1 - eo(k)) * 24);
+  x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 30; paperCard(X, Y, w, h, t); x.shadowBlur = 0;
+  lines.forEach((ln, i) => txt(ln, X + 56, Y + 120 + i * lh, { s: fs, it: 1, c: C.ink, id: 'q' + i }));
+  if (c.who) { const yy = Y + 120 + lines.length * lh; x.fillStyle = C.tagb; x.beginPath(); x.arc(X + 66, yy + 2, 10, 0, 7); x.fill();
+    txt(c.who, X + 90, yy + 12, { s: 28, w: 700, c: C.ink, id: 'qw' }); if (c.role) txt(c.role, X + 56, yy + 56, { s: 17, f: 'Mono', w: 600, ls: 1, c: C.ink2 });
+    if (c.src) txt(c.src.toUpperCase(), X + 56, yy + 84, { s: 15, f: 'Mono', w: 600, ls: 1, c: C.ink2 }); }
+  x.restore();
+}
+function sCard(t, s) {
+  const l = t - s.t0; if (s.img) { cover(IM[s.img], 0, 0, W, H, { z: lerp(1.06, 1.12, LK(t, s)), grade: 'b', fx: s.fx, fy: s.fy }); shade(0, 0, W, H, .74); }
+  const lines = s.q, fs = 54, lh = 72, w = Math.max(...lines.map(q => measure(q, { s: fs, it: 1 }))) + 170, h = 150 + lines.length * lh + 150, X = (W - w) / 2, Y = (H - h) / 2 - 30;
+  quoteCard({ q: lines, fs, who: s.who, role: s.role, src: s.src }, X, Y, w, seg(l, .2, .9), t);
+}
+
+// ── this channel's motion graphics ──
+const RAIL = ['BEFORE', '1955', '1958', '1958', '1962', '1985', '2005', '2013', '2017', 'NOW'];
+function sTag(t, s) {   // chapter card: the year's tag is hung on its nail; a rail of nails below shows the chapters, three generations
+  const l = t - s.t0, k = seg(l, 0, .5);
+  x.save(); x.globalAlpha = .5; const R = rnd(5); for (let r = 0; r < 6; r++) for (let i = 0; i < 16; i++) { const X = 90 + i * 118 + (r % 2) * 30, Y = 80 + r * 150; if (R() < .2) { nailAt(X, Y - 30, 4, .5); continue; }
+    const im = tagImg(34, String((r + 1) * 100 + i + 1), { dim: 1 }); x.globalAlpha = .28; x.drawImage(im, X - im.width / 2, Y - im.height / 2); } x.restore();
+  const v = x.createRadialGradient(W / 2, 420, 100, W / 2, 420, 900); v.addColorStop(0, 'rgba(20,19,17,.97)'); v.addColorStop(.6, 'rgba(20,19,17,.88)'); v.addColorStop(1, 'rgba(20,19,17,.5)'); x.fillStyle = v; x.fillRect(0, 0, W, H);
+  hangTag(W / 2, 150, 170, s.year, t, s.t0 + .25, { sw: 10 });
+  drop(s.title.toUpperCase(), W / 2, 640, t, s.t0 + .75, { s: 64, al: 'center', ls: 6, id: 'ct' });
+  if (s.years) txt(s.years, W / 2, 700, { s: 26, f: 'Adv', ls: 6, c: C.brass, al: 'center', a: seg(l, 1.1, 1.6) });
+  // the rail
+  const x0 = 380, dx = 128, y = 800; hair(x0 - 40, y - 20, x0 + dx * 9 + 40, y - 20, '#2c2822', 6);
+  [['FIRST GENERATION', 0, 3], ['THE CHILDREN', 4, 6], ['THE LAST SHIFT', 7, 9]].forEach(([lab, a, b]) => { const xa = x0 + a * dx - 30, xb = x0 + b * dx + 30;
+    hair(xa, y + 92, xb, y + 92, C.faint, 2); txt(lab, (xa + xb) / 2, y + 124, { s: 16, f: 'Adv', ls: 4, c: C.dim, al: 'center', a: k }); });
+  RAIL.forEach((yr, i) => { const X = x0 + i * dx; if (i < s.idx) { nailAt(X, y - 20, 5); const im = tagImg(32, yr); x.drawImage(im, X - im.width / 2, y - 20 - 32 * .74 - im.height / 2 + 32); nailAt(X, y - 20, 3); }
+    else if (i === s.idx) hangTag(X, y - 20, 32, yr, t, s.t0 + 1.0, { sw: 14 }); else nailAt(X, y - 20, 5, .8); });
+}
+function sTicket(t, s) {   // the £10 passage, as a graphic card; list mode ticks off what it bought
+  if (s.img) { cover(IM[s.img], 0, 0, W, H, { z: lerp(1.06, 1.12, LK(t, s)), grade: 'b' }); shade(0, 0, W, H, .82); }
+  const l = t - s.t0, k = seg(l, .1, .7), Wd = 1100, Hd = s.list ? 640 : 520, X = (W - Wd) / 2, Y = 170 + (1 - eo(k)) * 40;
+  x.save(); x.globalAlpha = k; x.translate(W / 2, Y + Hd / 2); x.rotate(-1.2 * Math.PI / 180); x.translate(-W / 2, -(Y + Hd / 2));
+  x.shadowColor = 'rgba(0,0,0,.7)'; x.shadowBlur = 40; paperCard(X, Y, Wd, Hd, t); x.shadowBlur = 0;
+  x.setLineDash([3, 9]); hair(X + Wd - 230, Y + 20, X + Wd - 230, Y + Hd - 20, '#9d8f72', 2); x.setLineDash([]);
+  txt(s.head || 'ASSISTED PASSAGE', X + 60, Y + 90, { s: 40, f: 'Adv', ls: 6, c: C.ink });
+  txt(s.sub || 'UNITED KINGDOM  →  AUSTRALIA', X + 60, Y + 136, { s: 22, f: 'Mono', w: 600, ls: 3, c: C.ink2 }); hair(X + 60, Y + 166, X + Wd - 280, Y + 166, '#b9ac90', 2);
+  (s.rows || []).forEach((r, i) => { const a0 = AT(s, r.at) - s.t0, kk = seg(l, a0, a0 + .4); if (kk <= 0) return;
+    txt(r.a, X + 60, Y + 240 + i * 78, { s: 34, w: 500, c: C.ink, a: kk, id: 'tr' + i }); if (r.b) txt(r.b, X + Wd - 290, Y + 240 + i * 78, { s: 38, f: 'Adv', c: C.ink, al: 'right', a: kk, id: 'tb' + i });
+    if (s.list) { x.save(); x.globalAlpha = kk; x.strokeStyle = '#8a6630'; x.lineWidth = 6; x.beginPath(); x.moveTo(X + Wd - 360, Y + 228 + i * 78); x.lineTo(X + Wd - 345, Y + 244 + i * 78); x.lineTo(X + Wd - 318, Y + 208 + i * 78); x.stroke(); x.restore(); } });
+  txt(s.stub || 'ONE WAY', X + Wd - 115, Y + Hd / 2 + 10, { s: 22, f: 'Adv', ls: 4, c: C.ink2, al: 'center' });
+  x.restore();
+  if (s.stampText) stamp(s.stampText, X + Wd - 120, Y + Hd - 120, t, AT(s, s.stampAt ?? -.45), { s: 110, rot: -12, c: '#9c2f1f'.replace('9c2f1f', 'a8782f') });
+  items(t, s, s.items);
+}
+const PL = { london: [-0.1, 51.5, 'LONDON'], suez: [32.5, 29.9, 'SUEZ'], aden: [45, 12.8, 'ADEN'], colombo: [79.9, 6.9, 'COLOMBO'], fremantle: [115.7, -32.05, 'FREMANTLE'], adelaide: [138.5, -34.8, 'ADELAIDE'] };
+const VOY = [[-0.1, 51.5], [-1.5, 50.3], [-9.5, 44], [-9.8, 38.5], [-6, 36], [10, 37.5], [20, 34.5], [32.3, 31.3], [32.5, 29.9], [34.5, 26], [39, 19.5], [43.4, 12.6], [45, 12.8], [52, 12.5],
+  [70, 9], [79.9, 6.9], [95, -8], [110, -26], [114.8, -31.5], [115.7, -32.05], [114.6, -34.6], [116, -35.4], [125, -35], [133, -34.6], [136.5, -35.8], [138.1, -35.75], [138.4, -35.2], [138.5, -34.8]];
+function proj(v) { return ([lo, la]) => [lerp(v[4], v[6], (lo - v[0]) / (v[2] - v[0])), lerp(v[7], v[5], (la - v[1]) / (v[3] - v[1]))]; }
+function landPath(rings, P) { x.beginPath(); for (const r of rings) { r.forEach((p, i) => { const [a, b] = P(p); i ? x.lineTo(a, b) : x.moveTo(a, b); }); x.closePath(); } }
+function pathLen(Q) { let L = [0]; for (let i = 1; i < Q.length; i++) L.push(L[i - 1] + Math.hypot(Q[i][0] - Q[i - 1][0], Q[i][1] - Q[i - 1][1])); return L; }
+function partial(Q, L, k) { const tot = L[L.length - 1] * k; x.beginPath(); x.moveTo(Q[0][0], Q[0][1]); for (let i = 1; i < Q.length; i++) { if (L[i] <= tot) x.lineTo(Q[i][0], Q[i][1]); else { const u = (tot - L[i - 1]) / (L[i] - L[i - 1]); const p = [lerp(Q[i - 1][0], Q[i][0], u), lerp(Q[i - 1][1], Q[i][1], u)]; x.lineTo(p[0], p[1]); return p; } } return Q[Q.length - 1]; }
+function sVoyage(t, s) {   // London → Suez → Colombo → Fremantle → Adelaide, a ship along the dotted route
+  const l = t - s.t0, v = [-25, -48, 160, 62, 80, 60, 1840, 1000], P = proj(v);
+  x.fillStyle = C.sea; x.fillRect(0, 0, W, H); x.save(); x.globalAlpha = .07; x.strokeStyle = C.dim; for (let la = -40; la <= 60; la += 20) hair(...P([-25, la]), ...P([160, la]), C.dim, 1); for (let lo = 0; lo <= 160; lo += 20) hair(...P([lo, -48]), ...P([lo, 62]), C.dim, 1); x.restore();
+  x.fillStyle = C.land; landPath(MAP.world, P); x.fill(); x.strokeStyle = '#3d372e'; x.lineWidth = 1.2; x.stroke();
+  const Q = VOY.map(P), L = pathLen(Q), k = eio(seg(l, s.go ?? .8, (s.go ?? .8) + (s.sail || 7)));
+  x.save(); x.strokeStyle = C.brass; x.lineWidth = 3.5; x.setLineDash([12, 8]); x.shadowColor = 'rgba(0,0,0,.8)'; x.shadowBlur = 6; const p = partial(Q, L, k); x.stroke(); x.restore();
+  for (const [id, [lo, la, nm]] of Object.entries(PL)) { const [a, b] = P([lo, la]), d = L[Math.min(L.length - 1, VOY.findIndex(q => q[0] === lo && q[1] === la))] / L[L.length - 1];
+    const kk = seg(k, d - .01, d + .03); if (id !== 'london' && kk <= 0) continue; const ka = id === 'london' ? seg(l, .2, .6) : kk;
+    x.save(); x.globalAlpha = ka; x.fillStyle = C.cream; x.beginPath(); x.arc(a, b, 7, 0, 7); x.fill(); x.restore();
+    txt(nm, a + (id === 'adelaide' ? 0 : id === 'fremantle' ? -14 : 14), b + (id === 'fremantle' ? 40 : id === 'adelaide' ? -26 : -14), { s: 24, f: 'Adv', ls: 3, c: C.cream, a: ka, al: id === 'adelaide' ? 'center' : id === 'fremantle' ? 'right' : 'left', sh: 'rgba(0,0,0,.9)', id: 'vp' + id }); }
+  if (k > 0 && k < 1) { x.save(); x.fillStyle = C.brass; x.shadowColor = 'rgba(0,0,0,.9)'; x.shadowBlur = 10; x.beginPath(); x.arc(p[0], p[1], 11, 0, 7); x.fill(); x.restore(); }
+  if (k >= 1) { const [a, b] = Q[Q.length - 1]; x.save(); x.strokeStyle = C.brass; x.lineWidth = 3; x.globalAlpha = 1 - seg(l, (s.go ?? .8) + (s.sail || 7), (s.go ?? .8) + (s.sail || 7) + 1.2); x.beginPath(); x.arc(a, b, 12 + 40 * seg(l, (s.go ?? .8) + (s.sail || 7), (s.go ?? .8) + (s.sail || 7) + 1.2), 0, 7); x.stroke(); x.restore(); }
+  txt(s.title || 'ABOUT A MONTH AT SEA', 80, 110, { s: 40, f: 'Adv', ls: 6, c: C.cream, a: seg(l, .3, .8), id: 'vt' });
+  srcTag('MAP: NATURAL EARTH (PUBLIC DOMAIN) · ROUTE SIMPLIFIED', 80, 1000 - 56, .7); items(t, s, s.items);
+}
+const LPL = { adelaide: [138.6007, -34.9285, 'ADELAIDE'], salisbury: [138.6417, -34.7583, 'SALISBURY'], elizabeth: [138.6694, -34.7167, 'ELIZABETH'], gawler: [138.7486, -34.5978, 'GAWLER'],
+  outer: [138.4867, -34.7775, 'OUTER HARBOUR'], woodville: [138.5333, -34.8833, 'WOODVILLE'], pennington: [138.5167, -34.8583, 'PENNINGTON'], plant: [138.662, -34.738, 'HOLDEN, ELIZABETH'] };
+function sPlains(t, s) {   // the plains between the hills and the sea; places appear; optional routes
+  const l = t - s.t0, v = [138.2, -35.08, 139.05, -34.5, 120, 40, 1800, 1000], P = proj(v);
+  x.fillStyle = C.sea; x.fillRect(0, 0, W, H);
+  x.save(); x.fillStyle = C.land; landPath(MAP.local, P); x.fill(); x.clip();
+  x.globalAlpha = .55; const hg = x.createLinearGradient(...P([138.68, -34.8]), ...P([138.86, -34.8])); hg.addColorStop(0, 'rgba(58,50,38,0)'); hg.addColorStop(1, 'rgba(58,50,38,1)'); x.fillStyle = hg; x.fillRect(0, 0, W, H);
+  x.restore(); x.strokeStyle = '#4a4236'; x.lineWidth = 2; landPath(MAP.local, P); x.stroke();
+  txt('THE HILLS', ...P([138.86, -34.86]), { s: 26, f: 'Adv', ls: 8, c: C.dim, al: 'center', a: .8 });
+  txt('GULF ST VINCENT', ...P([138.33, -34.86]), { s: 24, f: 'Adv', ls: 8, c: C.faint, al: 'center' });
+  if (s.kaurna) { const kk = seg(l, AT(s, s.kaurna) - s.t0, AT(s, s.kaurna) - s.t0 + 1.2); txt('KAURNA COUNTRY', ...P([138.62, -34.66]), { s: 74, f: 'Adv', ls: 22, c: C.brass, al: 'center', a: kk * .9, id: 'kc' }); }
+  for (const pl of s.places || []) { const [lo, la, nm] = LPL[pl.id], [a, b] = P([lo, la]), a0 = AT(s, pl.at ?? .3) - s.t0, kk = seg(l, a0, a0 + .4); if (kk <= 0) continue;
+    x.save(); x.globalAlpha = kk; x.fillStyle = pl.hl ? C.brass : C.cream; x.beginPath(); x.arc(a, b, pl.hl ? 11 : 7, 0, 7); x.fill(); x.restore();
+    txt(nm, a + (pl.al === 'left' ? -18 : 18), b + 9 + (pl.dy || 0), { s: pl.hl ? 34 : 24, f: 'Adv', ls: 3, c: pl.hl ? C.brass : C.cream, al: pl.al === 'left' ? 'right' : 'left', a: kk, sh: 'rgba(0,0,0,.9)', id: 'pl' + pl.id }); }
+  for (const m of s.moves || []) { const A = P(LPL[m.from]), B = P(LPL[m.to]), a0 = AT(s, m.at) - s.t0, kk = eio(seg(l, a0, a0 + (m.dur || 1.6))); if (kk <= 0) continue;
+    x.save(); x.strokeStyle = C.brass; x.lineWidth = 4; x.setLineDash([10, 7]); x.beginPath(); x.moveTo(...A); x.lineTo(lerp(A[0], B[0], kk), lerp(A[1], B[1], kk)); x.stroke(); x.restore(); }
+  if (s.title) txt(s.title, 80, 110, { s: 40, f: 'Adv', ls: 6, c: C.cream, a: seg(l, .3, .8), id: 'mt' });
+  srcTag('MAP: NATURAL EARTH (PUBLIC DOMAIN)', 80, 1000 - 56, .7); items(t, s, s.items);
+}
+function house(X, Y, sz, a) { x.save(); x.globalAlpha *= a; x.fillStyle = C.brass; x.beginPath(); x.moveTo(X - sz * .5, Y); x.lineTo(X - sz * .5, Y - sz * .55); x.lineTo(X, Y - sz); x.lineTo(X + sz * .5, Y - sz * .55); x.lineTo(X + sz * .5, Y); x.closePath(); x.fill();
+  x.fillStyle = C.bg; x.fillRect(X - sz * .12, Y - sz * .32, sz * .24, sz * .32); x.restore(); }
+function sHouses(t, s) {   // about 1,000 houses a year, 1957–1965: one house = 50 houses, a row per year
+  if (s.img) { cover(IM[s.img], 0, 0, W, H, { z: lerp(1.06, 1.12, LK(t, s)), grade: 'b' }); shade(0, 0, W, H, .86); }
+  const l = t - s.t0, yrs = 9, per = s.per || .55;
+  txt('ABOUT 1,000 HOUSES A YEAR', 120, 120, { s: 40, f: 'Adv', ls: 6, c: C.cream, a: seg(l, .2, .7), id: 'ht' });
+  txt('EACH HOUSE = 50 HOUSES', 120, 160, { s: 20, f: 'Mono', w: 600, ls: 2, c: C.dim, a: seg(l, .4, .9) });
+  for (let r = 0; r < yrs; r++) { const a0 = .6 + r * per; const yy = 250 + r * 84; txt(String(1957 + r), 120, yy, { s: 36, f: 'Adv', c: C.brass, a: seg(l, a0, a0 + .2) });
+    for (let i = 0; i < 20; i++) house(300 + i * 72, yy + 4, 46, seg(l, a0 + i * .012, a0 + i * .012 + .15)); }
+  srcTag(s.tag, 120, 1000 - 40, .7); items(t, s, s.items);
+}
+function sBoard(t, s) {   // the tally board: one tag = 20 workers; tags come off, hooks stay
+  const l = t - s.t0, cols = 22, rows = 10, dx = 74, dy = 66, X0 = (W - (cols - 1) * dx) / 2, Y0 = 230, R = rnd(4400);
+  const order = [...Array(cols * rows).keys()].map(i => [R(), i]).sort((a, b) => a[0] - b[0]).map(a => a[1]), rank = new Array(cols * rows); order.forEach((i, r) => rank[i] = r);
+  const from = s.from, to = s.to ?? s.from, k = eio(seg(l, AT(s, s.at ?? 1.2) - s.t0, AT(s, s.at ?? 1.2) - s.t0 + (s.dur || 2.2))), n = Math.round(lerp(from, to, k));
+  const kin = seg(l, 0, .8);
+  for (let i = 0; i < cols * rows; i++) { const X = X0 + (i % cols) * dx, Y = Y0 + Math.floor(i / cols) * dy; nailAt(X, Y - 22, 4, .7 * kin);
+    if (rank[i] < n) { const im = tagImg(24, '', {}); x.save(); x.globalAlpha = kin * (rank[i] < n - 1 ? 1 : 1); x.drawImage(im, X - im.width / 2, Y - 22 - 24 * .74 - im.height / 2 + 24); x.restore(); } }
+  const workers = Math.round(lerp(s.fromW ?? from * 20, s.toW ?? to * 20, k));
+  txt(num(workers), W / 2, 1000 - 90, { s: 92, f: 'Adv', c: C.brass, al: 'center', sh: 'rgba(0,0,0,.95)', id: 'bw' });
+  txt(s.label || 'WORKERS', W / 2, 1000 - 46, { s: 26, f: 'Adv', ls: 6, al: 'center', c: C.cream, id: 'bl' });
+  txt('ONE TAG = 20 WORKERS', 80, 160, { s: 20, f: 'Mono', w: 600, ls: 2, c: C.dim });
+  if (s.title) txt(s.title, 80, 120, { s: 38, f: 'Adv', ls: 6, c: C.cream, a: seg(l, .2, .7), id: 'bt' });
+  items(t, s, s.items);
+}
+const PLANTS = ['FISHERMANS BEND', 'PAGEWOOD', 'WOODVILLE', 'ACACIA RIDGE', 'DANDENONG', 'ELIZABETH'];
+function sPlants(t, s) {   // Holden's seven assembly plants as tags on a board; closed plants' tags fall off
+  const l = t - s.t0, dx = 270, X0 = W / 2 - dx * 2.5, Y = 380;
+  txt(s.title || 'HOLDEN’S CAR ASSEMBLY PLANTS', W / 2, 150, { s: 40, f: 'Adv', ls: 6, c: C.cream, al: 'center', a: seg(l, .2, .7), id: 'pt' });
+  PLANTS.forEach((nm, i) => { const X = X0 + i * dx, off = (s.off || {})[nm], a0 = off != null ? AT(s, off) - s.t0 : 1e9, kf = seg(l, a0, a0 + .9);
+    nailAt(X, Y - 70, 8);
+    if (kf < 1) { const im = tagImg(70, nm === 'ELIZABETH' ? 'SA' : String(i + 1), {}); x.save(); x.globalAlpha = 1 - kf; x.translate(X, Y - 70 + 600 * kf * kf); x.rotate(kf * (i % 2 ? .9 : -.9));
+      x.drawImage(im, -im.width / 2, -70 * .74 - im.height / 2 + 70); x.restore(); nailAt(X, Y - 70, 6, 1 - kf); }
+    txt(nm, X, Y + 110, { s: 22, f: 'Adv', ls: 2, c: nm === 'ELIZABETH' ? C.brass : C.cream, al: 'center', a: lerp(1, .35, kf), id: 'pn' + i });
+    const yr = (s.years || {})[nm]; if (yr && kf > 0) txt(yr, X, Y + 150, { s: 28, f: 'Adv', c: C.brass, al: 'center', a: seg(l, a0 + .2, a0 + .6), id: 'py' + i }); });
+  if (s.last) { const k = seg(l, AT(s, s.last) - s.t0, AT(s, s.last) - s.t0 + .6); x.save(); x.globalAlpha = k; x.strokeStyle = C.brass; x.lineWidth = 4; x.beginPath(); x.arc(X0 + 5 * dx, Y, 112, 0, 7); x.stroke(); x.restore();
+    txt('THE LAST ONE', X0 + 5 * dx, Y + 210, { s: 26, f: 'Adv', ls: 5, c: C.brass, al: 'center', a: k }); }
+  items(t, s, s.items);
+}
+function sLedger(t, s) {   // the evidence, side by side: dated rows on a paper ledger, no verdict
+  if (s.img) { cover(IM[s.img], 0, 0, W, H, { z: lerp(1.04, 1.1, LK(t, s)), grade: 'b' }); shade(0, 0, W, H, .84); }
+  const l = t - s.t0, X = 170, Y = 110, Wd = 1580, Hd = 800;
+  x.save(); x.shadowColor = 'rgba(0,0,0,.7)'; x.shadowBlur = 40; paperCard(X, Y, Wd, Hd, t); x.restore();
+  txt(s.head || '2013: THE EVIDENCE', X + 60, Y + 80, { s: 36, f: 'Adv', ls: 6, c: C.ink }); hair(X + 60, Y + 106, X + Wd - 60, Y + 106, '#b9ac90', 2);
+  for (const [i, r] of (FILM.ledger || []).entries()) { const a0 = r.t - s.t0; const kk = seg(l, a0, a0 + .45); const yy = Y + 180 + i * 92; hair(X + 60, yy + 34, X + Wd - 60, yy + 34, '#d8cdb4', 1);
+    if (kk <= 0) continue; x.save(); x.globalAlpha = kk; x.translate((1 - eo(kk)) * 30, 0);
+    txt(r.d, X + 60, yy, { s: 28, f: 'Adv', c: '#8a6630', id: 'ld' + i }); txt(r.a, X + 380, yy, { s: 32, w: 500, c: C.ink, id: 'la' + i });
+    if (r.b) txt(r.b, X + Wd - 60, yy, { s: 32, f: 'Adv', c: C.ink, al: 'right', id: 'lb' + i }); x.restore(); }
+  txt('SOURCES: CARSALES (12 DEC 2013) · AP (11 DEC 2013) · TOYOTA (10 FEB 2014)', X + 60, Y + Hd - 34, { s: 15, f: 'Mono', w: 600, ls: 1, c: C.ink2 });
+}
+function sTitle(t, s) { ground(); }   // the Works Town title clip is spliced over this at the finish
+function sEnd(t, s) {
+  const l = t - s.t0; cover(IM[s.img], 0, 0, W, H, { z: lerp(1, 1.05, LK(t, s)), grade: s.grade || 'm' }); shade(0, 0, W, H, lerp(.35, .9, seg(l, 3, 5)));
+  const L = FILM.credits || []; L.forEach((c, i) => txt(c, W / 2, 200 + i * 48, { s: i === 0 ? 42 : 22, f: i === 0 ? 'Adv' : 'Mono', w: 600, c: i === 0 ? C.cream : C.dim, al: 'center', a: seg(l, 3.5 + i * .15, 4.2 + i * .15), id: 'cr' + i }));
+}
+const SCN = { hero: sHero, print: sPrint, pair: sPair, wall: sWall, type: sType, card: sCard, tag: sTag, ticket: sTicket, voyage: sVoyage, plains: sPlains, houses: sHouses,
+  board: sBoard, plants: sPlants, ledger: sLedger, title: sTitle, end: sEnd };
+
+function drawScene(s, t) { ERA = s.era || 'b'; ground(); (SCN[s.type] || ground)(t, s); }
+function render(t) {
+  NOW = t; x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.filter = 'none'; ground();
+  const i = FILM.scenes.findIndex(s => t >= s.t0 && t < s.t1), s = FILM.scenes[i] || FILM.scenes[FILM.scenes.length - 1]; if (!s) return;
+  const p = FILM.scenes[i - 1];
+  if (p && s.xf && t < s.t0 + s.xf) { drawScene(p, t); const k = seg(t, s.t0, s.t0 + s.xf); x.save(); x.globalAlpha = k; drawScene(s, t); x.restore(); }
+  else drawScene(s, t);
+  const nx = FILM.scenes[i + 1]; if (nx && nx.type === 'tag' && t > s.t1 - .7) { const k = eio(seg(t, s.t1 - .7, s.t1)); x.save(); x.globalAlpha = k * .95; x.fillStyle = C.bg; x.fillRect(0, 0, W, H); x.restore(); }
+  subs(t);
+}
+window.render = render;
+window.TEXTS = t => { REC = []; render(t); const r = REC; REC = null; return r; };
+(async () => {
+  await Promise.all(['400 40px Sans', '500 40px Sans', '700 40px Sans', '400 40px Mono', '600 40px Mono', 'italic 400 40px SerifI', '700 40px Adv'].map(f => document.fonts.load(f)));
+  try { FILM = await (await fetch('film.json')).json(); } catch (e) { console.warn('no film.json'); }
+  SIZES = await (await fetch('assets/sizes.json')).json(); MAP = await (await fetch('assets/map.json')).json();
+  SPECK = makeSpeck(); makeGrain();
+  const names = new Set(); JSON.stringify(FILM, (k, v) => { if (typeof v === 'string' && /^[a-z0-9_]+$/.test(v) && v.length > 2) names.add(v); return v; });
+  await Promise.all([...names].filter(n => SIZES[n]).map(n => load(`assets/${n}.jpg`).then(im => { if (im) { im._n = n; IM[n] = im; } })));
+  window.DUR = FILM.dur; window.READY = true; render(0);
+})();
+</script></body></html>
