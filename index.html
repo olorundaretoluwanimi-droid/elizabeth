@@ -347,7 +347,7 @@ function sPlants(t, s) {   // Holden's seven assembly plants as tags on a board;
 }
 function sLedger(t, s) {   // the evidence, side by side: dated rows on a paper ledger, no verdict
   if (s.img) { cover(IM[s.img], 0, 0, W, H, { z: lerp(1.04, 1.1, LK(t, s)), grade: 'b' }); shade(0, 0, W, H, .84); }
-  const l = t - s.t0, X = 170, Y = 110, Wd = 1580, Hd = 800;
+  const l = t - s.t0, X = 170, Y = 80, Wd = 1580, Hd = 860;
   x.save(); x.shadowColor = 'rgba(0,0,0,.7)'; x.shadowBlur = 40; paperCard(X, Y, Wd, Hd, t); x.restore();
   txt(s.head || '2013: THE EVIDENCE', X + 60, Y + 80, { s: 36, f: 'Adv', ls: 6, c: C.ink }); hair(X + 60, Y + 106, X + Wd - 60, Y + 106, '#b9ac90', 2);
   for (const [i, r] of (FILM.ledger || []).entries()) { const a0 = r.t - s.t0; const kk = seg(l, a0, a0 + .45); const yy = Y + 180 + i * 92; hair(X + 60, yy + 34, X + Wd - 60, yy + 34, '#d8cdb4', 1);
